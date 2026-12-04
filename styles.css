@@ -1961,7 +1961,7 @@ body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-comp, 0px);
   word-break: break-word;
 }
 .fpc-note .file-panel-row-note-label { display: block; width: max-content; margin: 0 0 4px; }
-.fpc-actions { display: flex; gap: 8px; margin-top: 10px; }
+.fpc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .fpc-moved {
   margin-top: 8px;
   padding: 8px 10px;

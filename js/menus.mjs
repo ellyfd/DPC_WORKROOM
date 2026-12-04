@@ -443,7 +443,8 @@ function currentVersionHTML(tool, files, isPage) {
   const note = (f.note || "").trim();
   const actions = isPage
     ? `<button type="button" class="btn btn-primary" data-cur="open">開啟頁面</button>
-       <button type="button" class="btn btn-secondary" data-cur="download">${DL_SVG}<span>下載原始檔</span></button>`
+       <button type="button" class="btn btn-secondary" data-cur="download">${DL_SVG}<span>下載原始檔</span></button>
+       ${canEditTool(tool) ? `<button type="button" class="btn btn-secondary" data-cur="move" title="頁面搬到別的網站時,讓舊連結自動轉過去">${tool.movedTo ? "修改搬家網址" : "搬家到新網址"}</button>` : ""}`
     : `<button type="button" class="btn btn-primary" data-cur="download">${DL_SVG}<span>下載最新版</span></button>`;
   return `
     <div class="file-panel-current">
@@ -454,7 +455,7 @@ function currentVersionHTML(tool, files, isPage) {
         ? `<div class="fpc-note"><span class="file-panel-row-note-label">更新內容</span>${escapeHTML(note)}</div>`
         : ""}
       ${isPage && tool.movedTo
-        ? `<div class="fpc-moved">已搬家 → <span>${escapeHTML(tool.movedTo)}</span><br><small>舊連結會自動轉到新網址;要取消請到「編輯」清空。</small></div>`
+        ? `<div class="fpc-moved">已搬家 → <span>${escapeHTML(tool.movedTo)}</span><br><small>舊連結會自動轉到新網址;要取消,按「修改搬家網址」清空後確定。</small></div>`
         : ""}
       <div class="fpc-actions">${actions}</div>
     </div>`;
@@ -483,6 +484,16 @@ function openFilePopover(toolId) {
   cur.innerHTML = currentVersionHTML(tool, files, isPage);
   cur.querySelectorAll("[data-cur]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (btn.dataset.cur === "move") {
+        openMiniPopover({
+          title: "搬家到新網址",
+          placeholder: "https://…",
+          defaultValue: tool.movedTo || "",
+          hint: "填了之後,已發出去的舊連結和這張卡片都會直接開新網址。清空後按確定 = 取消搬家。",
+          onConfirm: (v) => setMovedTo(tool.id, v),
+        });
+        return;
+      }
       if (btn.dataset.cur === "open") {
         trackHit(tool.id, "open");
         window.open(tool.movedTo || pageUrl(tool.id), "_blank", "noopener");
@@ -582,6 +593,40 @@ function openFilePopover(toolId) {
   // user dragged it to when we're only refreshing it after an upload.
   if (wasHidden) centerPanel(pop.querySelector(".popover-panel"));
   markUpdateSeen(toolId);
+}
+
+
+// 已搬家: forward the page's old /p/ link to a new address ("" clears it).
+
+function setMovedTo(toolId, value) {
+  const url = String(value || "").trim();
+  if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
+    toast("新網址要以 https:// 開頭");
+    return;
+  }
+  if (url && url.includes(`/p/${encodeURIComponent(toolId)}`)) {
+    toast("新網址不能指回這個頁面自己");
+    return;
+  }
+  const existing = allTools().find((t) => t.id === toolId);
+  if (!canEditTool(existing)) {
+    toast(`已鎖定 — 只有「${existing.lockedBy}」能修改`);
+    return;
+  }
+  let tool = state.localTools.find((t) => t.id === toolId);
+  if (!tool) {
+    const seed = state.seedTools.find((t) => t.id === toolId);
+    if (!seed) return;
+    tool = { ...seed };
+    state.localTools.push(tool);
+  }
+  if ((tool.movedTo || "") === url) return;
+  tool.movedTo = url;
+  tool.updated = new Date().toISOString();
+  saveTools();
+  render();
+  toast(url ? "已設定搬家,舊連結會自動轉到新網址" : "已取消搬家");
+  if (_filePanelToolId === toolId) openFilePopover(toolId);
 }
 
 
