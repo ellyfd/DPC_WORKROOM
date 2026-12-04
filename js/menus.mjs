@@ -152,6 +152,12 @@ function initTileContextMenu() {
         trackHit(id, "open");
         markUpdateSeen(id);
         window.open(pageUrl(id), "_blank", "noopener");
+      } else if (action === "move") {
+        if (!canEditTool(tool)) {
+          toast(`已鎖定 — 只有「${tool.lockedBy}」能修改`);
+          return;
+        }
+        askMovedTo(tool);
       } else if (action === "versions") {
         // 版本 panel: current version, upload (+ 更新內容), older versions.
         openFilePopover(id);
@@ -214,6 +220,10 @@ function openTileContextMenu(toolId, x, y) {
   if (unfavItem) unfavItem.hidden = isFavRowOff() || !favoriteTools().some((t) => t.id === toolId);
   const openItem = document.getElementById("tile-context-open");
   if (openItem) openItem.hidden = !(tType === "page" && hasFile);
+  const moveItem = document.getElementById("tile-context-move");
+  if (moveItem) moveItem.hidden = tType !== "page";
+  const moveLabel = document.getElementById("tile-context-move-label");
+  if (moveLabel) moveLabel.textContent = tool.movedTo ? "修改搬家網址" : "搬家到新網址";
 
   _ctxMenuTargetId = toolId;
   menu.hidden = false;
@@ -485,13 +495,7 @@ function openFilePopover(toolId) {
   cur.querySelectorAll("[data-cur]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.dataset.cur === "move") {
-        openMiniPopover({
-          title: "搬家到新網址",
-          placeholder: "https://…",
-          defaultValue: tool.movedTo || "",
-          hint: "填了之後,已發出去的舊連結和這張卡片都會直接開新網址。清空後按確定 = 取消搬家。",
-          onConfirm: (v) => setMovedTo(tool.id, v),
-        });
+        askMovedTo(tool);
         return;
       }
       if (btn.dataset.cur === "open") {
@@ -595,6 +599,19 @@ function openFilePopover(toolId) {
   markUpdateSeen(toolId);
 }
 
+
+// 已搬家 prompt — shared by the right-click menu and the 版本 panel.
+
+function askMovedTo(tool) {
+  const oldUrl = new URL(pageUrl(tool.id), window.location.href).href;
+  openMiniPopover({
+    title: "搬家到新網址",
+    placeholder: "https://…",
+    defaultValue: tool.movedTo || "",
+    hint: `之後任何人打開 ${oldUrl} 都會自動轉到這個新網址,點卡片也一樣。清空後按確定 = 取消搬家。`,
+    onConfirm: (v) => setMovedTo(tool.id, v),
+  });
+}
 
 // 已搬家: forward the page's old /p/ link to a new address ("" clears it).
 
