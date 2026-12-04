@@ -453,6 +453,9 @@ function currentVersionHTML(tool, files, isPage) {
       ${note
         ? `<div class="fpc-note"><span class="file-panel-row-note-label">更新內容</span>${escapeHTML(note)}</div>`
         : ""}
+      ${isPage && tool.movedTo
+        ? `<div class="fpc-moved">已搬家 → <span>${escapeHTML(tool.movedTo)}</span><br><small>舊連結會自動轉到新網址;要取消請到「編輯」清空。</small></div>`
+        : ""}
       <div class="fpc-actions">${actions}</div>
     </div>`;
 }
@@ -482,7 +485,7 @@ function openFilePopover(toolId) {
     btn.addEventListener("click", () => {
       if (btn.dataset.cur === "open") {
         trackHit(tool.id, "open");
-        window.open(pageUrl(tool.id), "_blank", "noopener");
+        window.open(tool.movedTo || pageUrl(tool.id), "_blank", "noopener");
       } else {
         downloadFile(files[0], tool.id);
         toast(`下載 ${files[0].name}`);

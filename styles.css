@@ -1962,6 +1962,19 @@ body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-comp, 0px);
 }
 .fpc-note .file-panel-row-note-label { display: block; width: max-content; margin: 0 0 4px; }
 .fpc-actions { display: flex; gap: 8px; margin-top: 10px; }
+.fpc-moved {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.fpc-moved span { font-weight: 600; }
+.fpc-moved small { color: #b45309; }
 .fpc-actions .btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; font-size: 13.5px; }
 .file-panel-upload-box[hidden] { display: none; }
 .file-panel-drop {
