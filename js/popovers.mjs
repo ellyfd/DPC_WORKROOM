@@ -674,6 +674,7 @@ function openToolPopover(id = null, anchor = null) {
       setType(normalizeType(t.type));
       form.elements.url.value = t.url === "#" ? "" : (t.url || "");
       form.elements.description.value = t.description || "";
+      if (form.elements.movedTo) form.elements.movedTo.value = t.movedTo || "";
       form.elements.icon.value = t.icon || "";
       if (t.brand) ensureBrand(t.brand);
       renderBrandSelect(t.brand || "");
@@ -731,6 +732,7 @@ function formData() {
     icon: f.icon.value.trim(),
     brand: (f.brand?.value || "").trim(),
     lock: !!f.lock?.checked,
+    movedTo: (f.movedTo?.value || "").trim(),
   };
 }
 
@@ -782,7 +784,19 @@ function saveTool() {
       toast("頁面類型只接受 .html / .htm");
       return;
     }
-  } else if (d.type === "link") {
+  }
+  // 已搬家: a page tool can forward its old /p/ link to a new address.
+  if (d.type === "page" && d.movedTo) {
+    if (!/^https?:\/\/[^\s]+$/i.test(d.movedTo)) {
+      toast("新網址要以 https:// 開頭");
+      return;
+    }
+    if (state.editingId && d.movedTo.includes(`/p/${encodeURIComponent(state.editingId)}`)) {
+      toast("新網址不能指回這個頁面自己");
+      return;
+    }
+  }
+  if (d.type === "link") {
     if (!d.url) {
       toast("請填 URL");
       return;
@@ -826,6 +840,7 @@ function saveTool() {
       ? (isNew ? state.editingFiles : (allTools().find((t) => t.id === id)?.files || [])).map(copyFileEntry)
       : [],
     lockedBy: d.lock ? d.creator : "",
+    movedTo: d.type === "page" ? d.movedTo : "",
     // Stamp creation time once. New tools get "now"; tools saved before this
     // field existed keep their original `updated` time so editing an old tool
     // doesn't make it masquerade as a fresh arrival.

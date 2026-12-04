@@ -553,7 +553,8 @@ function cardHTML(t, cv, seenMap = loadJSON(LS_UPDATE_SEEN_KEY, {})) {
   const latest = updated ? latestVersion(t) : null;
   // Hover tooltip: lead with this update's 更新內容, then the description.
   // Tooltip always leads with the full name (titles clamp at two lines).
-  const extra = updated ? updateTooltip(t, latest) : (t.description || "");
+  let extra = updated ? updateTooltip(t, latest) : (t.description || "");
+  if (t.type === "page" && t.movedTo) extra = `已搬家 → ${t.movedTo}` + (extra ? `\n${extra}` : "");
   const tip = extra ? `${t.name}\n${extra}` : t.name;
   const noteAttr = tip ? ` data-note="${escapeAttr(tip)}"` : "";
 
@@ -1155,6 +1156,13 @@ function nameHue(name) {
 
 
 function openTool(t, anchor) {
+  // 已搬家 page: go straight to the new address.
+  if (t.type === "page" && t.movedTo) {
+    trackHit(t.id, "open");
+    markUpdateSeen(t.id);
+    window.open(t.movedTo, "_blank", "noopener");
+    return;
+  }
   // Page tools open directly (single HTML, no versions).
   if (t.type === "page") {
     if (!Array.isArray(t.files) || !t.files.length) {
@@ -1218,7 +1226,7 @@ function copyToolUrl(t) {
     return;
   }
   let url = "";
-  if (t.type === "page") url = new URL(pageUrl(t.id), window.location.href).href;
+  if (t.type === "page") url = t.movedTo || new URL(pageUrl(t.id), window.location.href).href;
   if (!url) { toast("沒有可複製的網址"); return; }
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(url).then(

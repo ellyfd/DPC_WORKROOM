@@ -892,6 +892,12 @@ async function servePage(env, url) {
   let state;
   try { state = JSON.parse(row.v); } catch { return new Response("Not found", { status: 404 }); }
   const tool = (state.tools || []).find((t) => t && t.id === toolId);
+  // 已搬家: the page moved to another site — forward old links there.
+  // 302 (not 301) so clearing the field takes effect immediately.
+  const moved = movedTarget(tool, url);
+  if (moved) {
+    return new Response(null, { status: 302, headers: { Location: moved, "Cache-Control": "no-store" } });
+  }
   if (!tool || !Array.isArray(tool.files) || !tool.files.length) {
     return new Response("Not found", { status: 404 });
   }
@@ -928,6 +934,17 @@ async function servePage(env, url) {
     "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
   );
   return new Response(obj.body, { headers });
+}
+
+function movedTarget(tool, url) {
+  const raw = tool && typeof tool.movedTo === "string" ? tool.movedTo.trim() : "";
+  if (!raw) return "";
+  let target;
+  try { target = new URL(raw); } catch { return ""; }
+  if (target.protocol !== "https:" && target.protocol !== "http:") return "";
+  // Never bounce back into this same /p/ page (loop).
+  if (target.host === url.host && target.pathname.replace(/\/$/, "") === url.pathname.replace(/\/$/, "")) return "";
+  return target.href;
 }
 
 function isHtmlFile(f) {
