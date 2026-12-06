@@ -33,29 +33,47 @@ function cssEscape(s) {
 }
 
 
+function tileAbbr(name) {
+  const clean = String(name || "")
+    .replace(/[(（\[【][^)）\]】]*[)）\]】]/g, " ")
+    .trim() || String(name || "").trim();
+  if (!clean) return "?";
+  const tokens = clean.match(/[A-Za-z0-9]+|[\u3400-\u9fff\uf900-\ufaff]+/g) || [];
+  if (!tokens.length) return initial(clean);
+  const first = tokens[0];
+  const isLatin = (t) => /^[A-Za-z0-9]/.test(t);
+  if (isLatin(first)) {
+    const second = tokens.slice(1).find(isLatin);
+    const abbr = second ? first[0] + second[0] : first.slice(0, 2);
+    return abbr.toUpperCase();
+  }
+  return [...first].slice(0, 2).join("");
+}
+
+
+/* One upload path for everything (versions, icons, 小知識 screenshots):
+   POST the raw bytes to /api/upload, get back the stored file's metadata
+   ({ key, name, size, uploadedAt, uploadedBy }). Throws on HTTP errors. */
+
+async function uploadFile(body, { toolId, filename, by = "", type = "" }) {
+  const res = await fetch("/api/upload", {
+    method: "POST",
+    headers: {
+      "Content-Type": type || body.type || "application/octet-stream",
+      "X-Tool-Id": toolId,
+      "X-Filename": encodeURIComponent(filename),
+      "X-Uploaded-By": encodeURIComponent(by || ""),
+    },
+    body,
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+
 function initial(name) {
   if (!name) return "?";
   return name.trim().charAt(0).toUpperCase();
-}
-
-
-function readFileAsDataURL(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = reject;
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.readAsDataURL(file);
-  });
-}
-
-
-function readFileAsText(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = reject;
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.readAsText(file);
-  });
 }
 
 
@@ -301,6 +319,29 @@ function enablePanelDrag(panel) {
 
 // Centre a popover panel in the viewport (used when it opens).
 
+/* Floating menus (right-click menu, 分類 ⋯ menu): keep them inside the
+   viewport. placeMenuAt drops the menu at a point (e.g. the cursor);
+   placeMenuBelow hangs it under a button — flipping above when there's no
+   room below — aligned to the button's left edge, or its right edge. */
+
+function placeMenuAt(menu, x, y) {
+  const mw = menu.offsetWidth || 200;
+  const mh = menu.offsetHeight || 120;
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - mw - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - mh - 8))}px`;
+}
+
+
+function placeMenuBelow(menu, anchor, { alignRight = false } = {}) {
+  const r = anchor.getBoundingClientRect();
+  const mw = menu.offsetWidth || 200;
+  const mh = menu.offsetHeight || 120;
+  let top = r.bottom + 6;
+  if (top + mh > window.innerHeight - 8) top = r.top - mh - 6;
+  placeMenuAt(menu, alignRight ? r.right - mw : r.left, top);
+}
+
+
 function centerPanel(panel) {
   if (!panel) return;
   const w = panel.offsetWidth || 380;
@@ -353,4 +394,4 @@ function escapeHTML(s) {
 
 function escapeAttr(s) { return escapeHTML(s); }
 
-export { $, $$, centerPanel, copyFolderPath, copyText, cssEscape, enablePanelDrag, escapeAttr, escapeHTML, escapeRegex, fileExt, fileUrl, folderPath, formatBytes, linkFolder, textLink, formatDate, imagesFromClipboard, initial, isImageFile, isThisWeek, loadJSON, queryTokens, saveJSON, shareFromHttp, slugify, toast, toastUndo, uniq };
+export { $, $$, centerPanel, copyFolderPath, copyText, cssEscape, enablePanelDrag, escapeAttr, escapeHTML, escapeRegex, fileExt, fileUrl, folderPath, formatBytes, linkFolder, textLink, formatDate, imagesFromClipboard, initial, isImageFile, isThisWeek, loadJSON, placeMenuAt, placeMenuBelow, queryTokens, saveJSON, shareFromHttp, slugify, tileAbbr, toast, toastUndo, uniq, uploadFile };

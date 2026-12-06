@@ -1,6 +1,7 @@
 // DPC Hub — 伺服器同步、離線編輯佇列、使用計數、下拉更新
 import { render } from "./board.mjs?v=20260804e";
-import { allTools, ensureBrandsFromTools, ensureCategoriesFromTools, ensureCreatorsFromTools, migrateToolsSchema } from "./data.mjs?v=20260804e";
+import { allTools, ensureBrandsFromTools, ensureCategoriesFromTools, ensureCreatorsFromTools } from "./data.mjs?v=20260804e";
+import { migrateToolsSchema } from "./legacy.mjs?v=20260804e";
 import { initial, loadJSON, saveJSON, toast } from "./helpers.mjs?v=20260804e";
 import { state } from "./state.mjs?v=20260804e";
 
@@ -9,7 +10,7 @@ let _lastLoadedAt = 0;
 /* Initial load. Offline edit queue first: edits the server never confirmed
    (tab closed while offline / mid-sync) were snapshotted to localStorage —
    replay them through the server merge instead of fetching fresh state over
-   them. Replay confirmed → pull the full server picture (stats, recycle
+   them. Replay confirmed → pull the full server picture (recycle
    bin, activity feed) that the snapshot never carried; still offline → keep
    showing the local edits, the retry timer pushes them up later. */
 
@@ -68,7 +69,6 @@ function adoptServerState(data) {
   // Server-managed extras: the recycle bin and the recent-changes feed.
   state.deletedTools = Array.isArray(data.deletedTools) ? data.deletedTools : [];
   state.activity = Array.isArray(data.activity) ? data.activity : [];
-  state.stats = data.stats && typeof data.stats === "object" ? data.stats : {};
 }
 
 /* Fire-and-forget usage counter — a click/download should never block or
@@ -193,8 +193,7 @@ function favoriteTools() {
    state is left untouched (unlike loadRemoteState, whose blank-slate
    fallback is only right at initial load).
    Sends ?since=<rev> so the server can answer "unchanged" without shipping
-   the whole blob — only the usage stats (which move without bumping rev)
-   come back in that case. Pass full=true to force a complete re-download. */
+   the whole blob. Pass full=true to force a complete re-download. */
 
 async function quietRefresh(full = false) {
   try {
@@ -205,11 +204,7 @@ async function quietRefresh(full = false) {
     );
     if (!res.ok) return false;
     const data = await res.json();
-    if (data && data.unchanged) {
-      if (data.stats && typeof data.stats === "object") state.stats = data.stats;
-    } else {
-      adoptServerState(data);
-    }
+    if (!data?.unchanged) adoptServerState(data);
     _lastLoadedAt = Date.now();
     return true;
   } catch {

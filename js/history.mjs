@@ -1,11 +1,11 @@
-// DPC Hub — 紀錄面板:回收桶、使用統計(含月趨勢)、異動時間軸
+// DPC Hub — 紀錄面板:回收桶、最近異動(使用統計在後台 /admin/ledger)
 import { render } from "./board.mjs?v=20260804e";
-import { allTools, ensureBrand, ensureCategory, ensureCreator } from "./data.mjs?v=20260804e";
+import { ensureBrand, ensureCategory, ensureCreator } from "./data.mjs?v=20260804e";
 import { escapeAttr, escapeHTML, toast } from "./helpers.mjs?v=20260804e";
 import { clearTombstone, state } from "./state.mjs?v=20260804e";
 import { _dirty, _syncTimer, _syncing, quietRefresh, saveTools } from "./sync.mjs?v=20260804e";
 
-/* ===== history popover (recycle bin / stats / recent changes) ===== */
+/* ===== history popover (recycle bin / recent changes) ===== */
 
 function initHistoryPopover() {
   const pop = document.getElementById("history-popover");
@@ -40,10 +40,9 @@ async function openHistoryPopover() {
   if (!pop) return;
   // Pull fresh server data first — the bin and the feed live server-side.
   if (!_dirty && !_syncTimer && !_syncing) await quietRefresh();
-  await loadMonthlyStats();
   renderHistoryLists();
-  // Land on the bin when there's something to restore, otherwise on stats.
-  selectHistoryTab(state.deletedTools?.length ? "recycle" : "stats");
+  // Land on the bin when there's something to restore, otherwise on the feed.
+  selectHistoryTab(state.deletedTools?.length ? "recycle" : "activity");
   pop.hidden = false;
 }
 
@@ -86,7 +85,6 @@ function renderHistoryLists() {
     badge.hidden = !bin.length;
   }
 
-  renderStatsList();
   renderActivityFeed(activity);
 }
 
@@ -174,122 +172,6 @@ function formatWhen(iso) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
-/* 使用統計 — used tools ranked on top; untouched ones live in a collapsed
-   neutral-gray group (zero is "no data yet", not an alarm). */
-/* Monthly usage rollup — fetched lazily when the stats pane opens (it's
-   deliberately not part of /api/state, whose ?since= fast path stays tiny). */
-
-let _monthlyLoadedAt = 0;
-
-
-async function loadMonthlyStats() {
-  if (Date.now() - _monthlyLoadedAt < 60 * 1000) return;
-  try {
-    const res = await fetch("/api/stats/monthly", { cache: "no-cache" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data && data.months && typeof data.months === "object") {
-      state.monthlyStats = data.months;
-      _monthlyLoadedAt = Date.now();
-    }
-  } catch {} // offline → the pane just shows totals without trends
-}
-
-// The last n calendar months as "YYYY-MM", oldest first, current month last.
-
-function lastMonths(n) {
-  const d = new Date();
-  const out = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
-    out.push(m.toISOString().slice(0, 7));
-  }
-  return out;
-}
-
-
-const TREND_MONTHS = 6;
-
-const STALE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
-
-/* Six tiny baseline-anchored bars, one per month; zero months keep a faint
-   stub so the timeline reads as six slots. Single series → accent color,
-   native title tooltip per bar. */
-
-function trendBarsHTML(toolId) {
-  const byMonth = (state.monthlyStats || {})[toolId];
-  if (!byMonth) return "";
-  const months = lastMonths(TREND_MONTHS);
-  const vals = months.map((m) => {
-    const s = byMonth[m];
-    return s ? (s.opens || 0) + (s.downloads || 0) : 0;
-  });
-  const max = Math.max(...vals);
-  if (!max) return "";
-  const bars = months.map((m, i) => {
-    const h = vals[i] ? Math.max(3, Math.round((vals[i] / max) * 20)) : 2;
-    return `<i class="trend-bar${vals[i] ? "" : " trend-bar-zero"}" style="height:${h}px" title="${m}:${vals[i]} 次"></i>`;
-  }).join("");
-  return `<span class="trend">${bars}</span>`;
-}
-
-
-function renderStatsList() {
-  const el = document.getElementById("stats-list");
-  if (!el) return;
-  const stats = state.stats || {};
-  const rows = allTools().map((t) => {
-    const s = stats[t.id] || {};
-    const opens = s.opens || 0;
-    const downloads = s.downloads || 0;
-    return { t, opens, downloads, total: opens + downloads, lastAt: s.lastAt || 0 };
-  });
-  if (!rows.length) {
-    el.innerHTML = `<div class="history-empty">還沒有工具</div>`;
-    return;
-  }
-  const used = rows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total || b.lastAt - a.lastAt);
-  const unused = rows.filter((r) => r.total === 0).sort((a, b) =>
-    (a.t.name || a.t.id).localeCompare(b.t.name || b.t.id, "zh-Hant"));
-
-  const usedHTML = used.length
-    ? used.map((r) => {
-        const stale = r.lastAt && Date.now() - r.lastAt > STALE_AFTER_MS;
-        return `
-        <div class="history-row history-row-plain">
-          <div class="history-row-main">
-            <div class="history-row-title">${escapeHTML(r.t.name || r.t.id)}</div>
-            <div class="history-row-sub">
-              <span class="history-meta">開啟 ${r.opens} 次</span>
-              <span class="history-meta">下載 ${r.downloads} 次</span>
-              <span class="history-meta">最近 ${r.lastAt ? formatWhen(new Date(r.lastAt).toISOString()) : "—"}</span>
-              ${stale ? `<span class="stat-stale">90 天沒人用</span>` : ""}
-            </div>
-          </div>
-          ${trendBarsHTML(r.t.id)}
-          <span class="history-count">${r.total}</span>
-        </div>`;
-      }).join("")
-    : `<div class="history-empty">還沒有使用紀錄 — 大家開始點工具後會出現在這裡</div>`;
-
-  const unusedHTML = unused.length
-    ? `<details class="stats-unused">
-        <summary>尚無使用紀錄的工具 (${unused.length})</summary>
-        ${unused.map((r) => `
-          <div class="history-row history-row-plain history-row-muted">
-            <div class="history-row-main">
-              <div class="history-row-title">${escapeHTML(r.t.name || r.t.id)}</div>
-              ${r.t.category ? `<div class="history-row-sub"><span class="history-meta">${escapeHTML(r.t.category)}</span></div>` : ""}
-            </div>
-            <span class="history-count history-count-zero">0</span>
-          </div>`).join("")}
-      </details>`
-    : "";
-
-  el.innerHTML = usedHTML + unusedHTML;
-}
-
 
 function restoreTool(id) {
   if (!id) return;

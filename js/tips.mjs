@@ -1,5 +1,5 @@
 // DPC Hub — 小知識牆:貼文、圖片、hashtag、搜尋結果
-import { cssEscape, escapeAttr, escapeHTML, escapeRegex, fileUrl, formatBytes, formatDate, imagesFromClipboard, initial, isImageFile, isThisWeek, queryTokens, toast } from "./helpers.mjs?v=20260804e";
+import { cssEscape, escapeAttr, escapeHTML, escapeRegex, fileUrl, formatBytes, formatDate, imagesFromClipboard, initial, isImageFile, isThisWeek, queryTokens, toast, uploadFile } from "./helpers.mjs?v=20260804e";
 import { getMe } from "./menus.mjs?v=20260804e";
 import { MAX_FILE_BYTES, addTombstone, state } from "./state.mjs?v=20260804e";
 import { saveTips } from "./sync.mjs?v=20260804e";
@@ -287,18 +287,7 @@ function renderTipsList() {
 
 async function uploadTipImage(file, name) {
   const fname = name || file.name || "screenshot.png";
-  const res = await fetch("/api/upload", {
-    method: "POST",
-    headers: {
-      "Content-Type": file.type || "application/octet-stream",
-      "X-Tool-Id": "tip-image",
-      "X-Filename": encodeURIComponent(fname),
-      "X-Uploaded-By": encodeURIComponent(state.me || ""),
-    },
-    body: file,
-  });
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  return res.json();
+  return uploadFile(file, { toolId: "tip-image", filename: fname, by: state.me });
 }
 // Pasted screenshots come through as generic "image.png" / "screenshot.png" —
 // show them simply as "screenshot". Real picked filenames are kept as-is.

@@ -21,6 +21,7 @@ const SHELL = [
   "/js/popovers.mjs?v=20260804e",
   "/js/tips.mjs?v=20260804e",
   "/js/history.mjs?v=20260804e",
+  "/js/legacy.mjs?v=20260804e",
   "/manifest.webmanifest",
   "/icon-192.png?v=20260616a",
   "/icon-512.png?v=20260616a",
@@ -32,6 +33,7 @@ function isNoStore(url) {
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/files/") ||
     url.pathname.startsWith("/p/") ||
+    url.pathname.startsWith("/admin/") ||
     url.pathname === "/sw.js"
   );
 }
@@ -63,12 +65,17 @@ self.addEventListener("fetch", (event) => {
   if (isNoStore(url)) return; // network-only, no SW handling
 
   // Navigations → network-first, fall back to cached shell when offline.
+  // Only a successful load of the app itself refreshes the cached shell —
+  // never some other page, a 404 or an error page.
   if (request.mode === "navigate") {
+    const isShell = url.pathname === "/" || url.pathname === "/index.html";
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("/index.html", copy)).catch(() => {});
+          if (isShell && res.ok && res.type === "basic") {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("/index.html", copy)).catch(() => {});
+          }
           return res;
         })
         .catch(() => caches.match("/index.html").then((r) => r || caches.match("/")))

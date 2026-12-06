@@ -1,14 +1,14 @@
-// DPC Hub — 啟動台板面:render、卡片、拖曳、篩選、本週上新
+// DPC Hub — 啟動台板面:render、卡片、拖曳、篩選、最近上新
 import { allTools, ensureCategory, groupedTools, listAllBrands, sortToolsByOrder } from "./data.mjs?v=20260804e";
 import { downloadFile, isPageTool, pageUrl } from "./files.mjs?v=20260804e";
-import { $, $$, copyFolderPath, copyText, cssEscape, escapeAttr, linkFolder, textLink, escapeHTML, formatDate, initial, loadJSON, queryTokens, saveJSON, toast, toastUndo, uniq } from "./helpers.mjs?v=20260804e";
+import { $, $$, copyFolderPath, copyText, cssEscape, escapeAttr, linkFolder, textLink, escapeHTML, formatDate, initial, loadJSON, placeMenuBelow, queryTokens, saveJSON, tileAbbr, toast, toastUndo, uniq } from "./helpers.mjs?v=20260804e";
 import { openFilePopover, openTileContextMenu, openTileFileMenuUploadOnly } from "./menus.mjs?v=20260804e";
 import { deleteCategory, openCatPopover, openToolPopover } from "./popovers.mjs?v=20260804e";
 import { LS_COLLAPSE_KEY, LS_NEW_SEEN_KEY, LS_UPDATE_SEEN_KEY, NUM_COLORS, state } from "./state.mjs?v=20260804e";
 import { favHiddenIds, favoriteTools, hideFavorite, isFavRowOff, restoreFavorites, saveCats, saveTools, setFavRowOff, trackHit, unhideFavorite } from "./sync.mjs?v=20260804e";
 import { matchingTips, tipResultsHTML } from "./tips.mjs?v=20260804e";
 
-/* ===== 本週上新 (new arrivals) ===== */
+/* ===== 最近上新 (new arrivals) ===== */
 
 const NEW_WINDOW_DAYS = 3;
 
@@ -16,7 +16,7 @@ const NEW_WINDOW_MS = NEW_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 // The timestamp we treat as "when this tool first appeared". New tools get an
 // explicit createdAt; older records (saved before that field existed) fall
-// back to `updated` so the 本週上新 board still works for them.
+// back to `updated` so the 最近上新 board still works for them.
 
 function toolBirthTime(t) {
   const iso = (t && (t.createdAt || t.updated)) || "";
@@ -114,7 +114,7 @@ function newToolsSignature(tools, updates = []) {
   ].sort().join("|");
 }
 
-// 本週上新通知 — a dismissable popover shown once on load. Pure text: groups
+// 最近上新通知 — a dismissable popover shown once on load. Pure text: groups
 // the week's new tools by category, no icons or logos. Clicking a tool name
 // opens it; there's a "don't show again for this batch" affordance.
 
@@ -224,7 +224,7 @@ function renderNewArrivalsNotice(tools, sig, updates = []) {
       heading.textContent = "版本更新";
       sub.textContent = `最近 ${UPDATE_WINDOW_DAYS} 天有新版本的工具 · 點一下看完整版本歷史`;
     } else {
-      heading.textContent = "本週上新";
+      heading.textContent = "最近上新";
       sub.textContent = `最近 ${NEW_WINDOW_DAYS} 天新增的工具 · 點一下即可開啟`;
     }
   }
@@ -278,80 +278,7 @@ function matchesQuery(t) {
 /* ===== render ===== */
 
 function render() {
-  renderFilters();
   renderSections();
-  renderStats();
-  renderHeadContext();
-}
-
-
-function renderHeadContext() {
-  const el = document.getElementById("head-context");
-  if (!el) return;
-  el.textContent = state.filter === "all" ? "所有工具" : state.filter;
-}
-
-
-function renderStats() {
-  const list = allTools();
-  $("#stat-total").textContent = list.length;
-  $("#stat-creators").textContent = uniq(list.map((t) => t.creator)).length;
-  $("#stat-categories").textContent = state.categories.length;
-
-  // datalist is no longer used (category is a select); keep this guarded
-  const catList = document.getElementById("cat-list");
-  if (catList) catList.innerHTML = state.categories
-    .map((c) => `<option value="${escapeAttr(c.name)}"></option>`).join("");
-}
-
-
-function renderFilters() {
-  const bar = $("#filters");
-  bar.innerHTML = "";
-
-  const tools = allTools();
-  if (!state.categories.length && !tools.length) return;
-
-  const countOf = (name) =>
-    name === "all" ? tools.length : tools.filter((t) => t.category === name).length;
-
-  bar.appendChild(makeTab("全部", "all", null, countOf("all"), false));
-  state.categories.forEach((c) =>
-    bar.appendChild(makeTab(c.name, c.name, c.color, countOf(c.name), true))
-  );
-
-  const addBtn = document.createElement("button");
-  addBtn.className = "tab-add";
-  addBtn.innerHTML = `
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
-    新增分類
-  `;
-  addBtn.addEventListener("click", (e) => openCatPopover(null, e.currentTarget));
-  bar.appendChild(addBtn);
-
-  function makeTab(label, key, cv, count, editable) {
-    const el = document.createElement("button");
-    const isActive = state.filter === key;
-    el.className = "tab" + (isActive ? " active" : "");
-    if (typeof cv === "number") el.dataset.cv = String(cv);
-    const dot = typeof cv === "number" ? `<span class="tab-dot"></span>` : "";
-    const editIcon = isActive && editable ? `
-      <span class="tab-edit" data-edit-cat-tab="${escapeAttr(key)}" title="編輯分類">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
-      </span>` : "";
-    el.innerHTML = `${dot}<span class="tab-name">${escapeHTML(label)}</span><span class="tab-count">${count}</span>${editIcon}`;
-    el.addEventListener("click", (ev) => {
-      if (ev.target.closest("[data-edit-cat-tab]")) {
-        ev.stopPropagation();
-        openCatPopover(key, ev.target.closest("[data-edit-cat-tab]"));
-        return;
-      }
-      state.filter = key;
-      renderFilters();
-      renderSections();
-    });
-    return el;
-  }
 }
 
 
@@ -360,7 +287,7 @@ const TYPE_META = {
   page:   { label: "PAGE",  icon: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4c2.5 3 2.5 13 0 16M12 4c-2.5 3-2.5 13 0 16"/></svg>` },
   file:   { label: "FILE",  icon: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>` },
   folder: { label: "FOLDER", icon: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>` },
-  // legacy fallbacks
+  // 舊版相容:舊資料的類型,載入時會被 legacy.mjs 的 migrateToolsSchema 轉掉,這裡只是保險
   url:    { label: "URL",   icon: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>` },
   python: { label: "PY",    icon: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>` },
   iframe: { label: "EMBED", icon: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4c2.5 3 2.5 13 0 16M12 4c-2.5 3-2.5 13 0 16"/></svg>` },
@@ -422,9 +349,6 @@ function renderSections() {
   }
 
   let groups = groupedTools();
-  if (state.filter !== "all") {
-    groups = groups.filter((g) => g.name === state.filter);
-  }
   if (state.brandFilter) {
     groups = groups
       .map((g) => ({ ...g, tools: g.tools.filter((t) => t.brand === state.brandFilter) }))
@@ -446,7 +370,7 @@ function renderSections() {
 
   // 我的常用 — only on the unfiltered board (searches/filters answer a
   // different question, and the row would just duplicate results there).
-  const showFav = !state.query && !state.brandFilter && state.filter === "all";
+  const showFav = !state.query && !state.brandFilter;
   const favBlock = showFav ? favoritesSectionHTML() : "";
 
   // Category sections flow in a masonry wrapper so a one-tool category only
@@ -568,7 +492,7 @@ function cardHTML(t, cv, seenMap = loadJSON(LS_UPDATE_SEEN_KEY, {})) {
             <span class="tile-type-chip tile-type-${tType}" aria-label="${escapeAttr(type.label)}">${type.icon}</span>
           </div>
           ${locked ? `<span class="lock-badge" title="已鎖定 — 只有 ${escapeAttr(t.lockedBy)} 能編輯/刪除">${lockSvg}</span>` : ""}
-          ${fresh ? `<span class="new-badge" title="本週上新">NEW</span>` : ""}
+          ${fresh ? `<span class="new-badge" title="最近上新">NEW</span>` : ""}
           ${updated ? `<span class="new-badge update-badge" data-open-versions="${escapeAttr(t.id)}" title="點這裡看更新內容">UPDATE</span>` : ""}
         </div>
         <h3 class="card-title">${escapeHTML(t.name)}</h3>
@@ -1105,15 +1029,7 @@ function openCatMenu(btn) {
   menu.querySelector("#cat-menu-delete").hidden = system;
   menu.querySelector("#cat-menu-sep").hidden = system;
   menu.hidden = false;
-  const r = btn.getBoundingClientRect();
-  const mw = menu.offsetWidth || 200;
-  const mh = menu.offsetHeight || 120;
-  let left = Math.min(r.right - mw, window.innerWidth - mw - 8);
-  if (left < 8) left = 8;
-  let top = r.bottom + 6;
-  if (top + mh > window.innerHeight - 8) top = r.top - mh - 6;
-  menu.style.left = `${left}px`;
-  menu.style.top = `${Math.max(8, top)}px`;
+  placeMenuBelow(menu, btn, { alignRight: true });
 }
 
 
@@ -1129,23 +1045,6 @@ function closeCatMenu() {
 // "TGT GSA PPT" → "TG", "DCSG Snapshot" → "DS", "2D印圖" → "2D",
 // "人台搜尋" → "人台", "(未完成)對條碼" → "對條". Initials of the first two
 // Latin words; otherwise the first two characters of the first word.
-
-function tileAbbr(name) {
-  const clean = String(name || "")
-    .replace(/[(（\[【][^)）\]】]*[)）\]】]/g, " ")
-    .trim() || String(name || "").trim();
-  if (!clean) return "?";
-  const tokens = clean.match(/[A-Za-z0-9]+|[\u3400-\u9fff\uf900-\ufaff]+/g) || [];
-  if (!tokens.length) return initial(clean);
-  const first = tokens[0];
-  const isLatin = (t) => /^[A-Za-z0-9]/.test(t);
-  if (isLatin(first)) {
-    const second = tokens.slice(1).find(isLatin);
-    const abbr = second ? first[0] + second[0] : first.slice(0, 2);
-    return abbr.toUpperCase();
-  }
-  return [...first].slice(0, 2).join("");
-}
 
 
 function nameHue(name) {
@@ -1228,27 +1127,8 @@ function copyToolUrl(t) {
   let url = "";
   if (t.type === "page") url = t.movedTo || new URL(pageUrl(t.id), window.location.href).href;
   if (!url) { toast("沒有可複製的網址"); return; }
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(url).then(
-      () => toast("已複製連結"),
-      () => fallbackCopy(url)
-    );
-  } else {
-    fallbackCopy(url);
-  }
+  copyText(url).then((ok) => toast(ok ? "已複製連結" : "複製失敗"));
 }
 
-
-function fallbackCopy(text) {
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.style.position = "fixed";
-  ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand("copy"); toast("已複製連結"); }
-  catch { toast("複製失敗"); }
-  document.body.removeChild(ta);
-}
 
 export { canEditTool, copyToolUrl, toolCopyTarget, markUpdateSeen, removeFromFavorites, maybeShowNewArrivalsNotice, normalizeType, render, renderSections };

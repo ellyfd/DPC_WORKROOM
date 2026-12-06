@@ -21,14 +21,12 @@ const MAX_VERSIONS = 5;                    // keep at most this many file versio
 
 
 const state = {
-  seedTools: [],
   localTools: [],
   categories: [],
   creators: [],
   brands: [],
   // shared free-text knowledge snippets ("小知識")
   tips: [],
-  filter: "all",
   brandFilter: "",
   query: "",
   // header search scope — "" 全部 | "tips" 小知識 | "tools" 工具
@@ -58,11 +56,6 @@ const state = {
   // of deleted tools, restorable for 30 days) and the recent-changes feed.
   deletedTools: [],
   activity: [],
-  // per-tool usage counters from the server: { toolId: {opens, downloads, lastAt} }
-  stats: {},
-  // monthly usage rollup, fetched lazily when the stats pane opens:
-  // { toolId: { "YYYY-MM": {opens, downloads} } }
-  monthlyStats: {},
 };
 
 

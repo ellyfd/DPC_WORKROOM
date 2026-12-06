@@ -6,3 +6,4 @@ wrangler.toml
 .claude/
 node_modules/
 README.md
+tests/
