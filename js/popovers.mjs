@@ -2,7 +2,7 @@
 import { canEditTool, normalizeType, render } from "./board.mjs?v=20260804e";
 import { allTools, ensureBrand, ensureCategory, ensureCreator, listAllBrands, listAllCreators, renderBrandSelect, renderCreatorSelect, uniqueSlug } from "./data.mjs?v=20260804e";
 import { copyFileEntry, isHtmlFile, renderFileList } from "./files.mjs?v=20260804e";
-import { $, $$, escapeAttr, escapeHTML, fileUrl, folderPath, initial, loadJSON, saveJSON, shareFromHttp, toast, toastUndo } from "./helpers.mjs?v=20260804e";
+import { $, $$, escapeAttr, centerPanel, escapeHTML, fileUrl, folderPath, loadJSON, saveJSON, shareFromHttp, tileAbbr, toast, toastUndo, uploadFile } from "./helpers.mjs?v=20260804e";
 import { LS_DRAFT_KEY, LS_ME_KEY, NUM_COLORS, addTombstone, clearTombstone, state } from "./state.mjs?v=20260804e";
 import { saveBrands, saveCats, saveCreators, saveTools, scheduleSync } from "./sync.mjs?v=20260804e";
 
@@ -526,18 +526,9 @@ function initIconPicker() {
 async function uploadIconDataUrl(dataUrl, toolId) {
   const blob = await (await fetch(dataUrl)).blob();
   const ext = (blob.type || "").includes("png") ? "png" : "jpg";
-  const res = await fetch("/api/upload", {
-    method: "POST",
-    headers: {
-      "Content-Type": blob.type || "image/png",
-      "X-Tool-Id": "tool-icon",
-      "X-Filename": encodeURIComponent(`icon-${toolId || "new"}.${ext}`),
-      "X-Uploaded-By": encodeURIComponent(state.me || ""),
-    },
-    body: blob,
+  const out = await uploadFile(blob, {
+    toolId: "tool-icon", filename: `icon-${toolId || "new"}.${ext}`, by: state.me, type: blob.type || "image/png",
   });
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  const out = await res.json();
   return fileUrl(out.key);
 }
 
@@ -572,7 +563,7 @@ function updateIconPreview() {
   const f = $("#add-form").elements;
   const iconUrl = (f.icon.value || "").trim();
   const name = (f.name.value || "").trim();
-  letter.textContent = initial(name);
+  letter.textContent = tileAbbr(name);
   const oldImg = preview.querySelector("img");
   if (oldImg) oldImg.remove();
   if (iconUrl) {
@@ -644,7 +635,7 @@ function initToolPopover() {
   });
 
   window.addEventListener("resize", () => {
-    if (!pop.hidden) positionPopover(pop, state.anchorEl);
+    if (!pop.hidden) centerPanel(pop.querySelector(".popover-panel"));
   });
 }
 
@@ -704,7 +695,7 @@ function openToolPopover(id = null, anchor = null) {
   $("#popover").hidden = true;
   $("#cat-popover").hidden = true;
   $("#popover").hidden = false;
-  positionPopover($("#popover"), anchorEl);
+  centerPanel($("#popover .popover-panel"));
   setTimeout(() => {
     if (id) form.elements.name.focus();
     else document.getElementById("url-input")?.focus();
@@ -1097,7 +1088,7 @@ function openCatPopover(name = null, anchor = null) {
   $("#popover").hidden = true;
   $("#cat-popover").hidden = true;
   $("#cat-popover").hidden = false;
-  positionPopover($("#cat-popover"), anchorEl);
+  centerPanel($("#cat-popover .popover-panel"));
   setTimeout(() => f.name.focus(), 50);
 }
 
@@ -1131,7 +1122,6 @@ function saveCategory() {
       state.localTools = state.localTools.map((t) =>
         t.category === original ? { ...t, category: name, updated: new Date().toISOString() } : t
       );
-      if (state.filter === original) state.filter = name;
       saveTools();
     } else {
       const c = state.categories.find((x) => x.name === name);
@@ -1165,7 +1155,6 @@ function deleteCategory(name, fromPopover = false) {
   state.localTools = state.localTools.map((t) =>
     t.category === name ? { ...t, category: "", updated: new Date().toISOString() } : t
   );
-  if (state.filter === name) state.filter = "all";
   saveCats();
   saveTools();
   if (fromPopover) closeCatPopover();
@@ -1173,24 +1162,5 @@ function deleteCategory(name, fromPopover = false) {
   toast("已刪除分類");
 }
 
-
-/* ===== positioning ===== */
-
-function positionPopover(popEl, _anchor) {
-  // Center the popover on the viewport so action buttons are always reachable.
-  const panel = popEl.querySelector(".popover-panel");
-  const panelWidth = panel.offsetWidth || (panel.classList.contains("popover-panel-sm") ? 360 : 460);
-  const panelHeight = panel.offsetHeight || 500;
-  const margin = 12;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-
-  const top = Math.max(margin, Math.round((vh - panelHeight) / 2));
-  const left = Math.max(margin, Math.round((vw - panelWidth) / 2));
-
-  panel.style.top = `${top}px`;
-  panel.style.left = `${left}px`;
-  panel.style.right = "auto";
-}
 
 export { autoFetch, deleteCategory, initBrandPicker, initCatPopover, initCategoryPicker, initCreatorPicker, initIconPicker, initMiniPopover, initToolPopover, initTypeSelector, migrateIconsToR2, openCatPopover, openMiniPopover, openToolPopover, syncCustomSelectLabel, updateIconPreview };

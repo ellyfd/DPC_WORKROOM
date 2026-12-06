@@ -1,5 +1,4 @@
 // DPC Hub — 資料層:工具/分類/製作人/品牌的維護與遷移
-import { isHtmlFile } from "./files.mjs?v=20260804e";
 import { escapeAttr, escapeHTML, slugify, uniq } from "./helpers.mjs?v=20260804e";
 import { syncCustomSelectLabel } from "./popovers.mjs?v=20260804e";
 import { NUM_COLORS, clearTombstone, state } from "./state.mjs?v=20260804e";
@@ -8,9 +7,7 @@ import { saveBrands, saveCats, saveCreators, saveTools } from "./sync.mjs?v=2026
 /* ===== data helpers ===== */
 
 function allTools() {
-  const localIds = new Set(state.localTools.map((t) => t.id));
-  const seed = state.seedTools.filter((t) => !localIds.has(t.id));
-  return [...seed, ...state.localTools];
+  return state.localTools;
 }
 
 function ensureCategoriesFromTools() {
@@ -28,106 +25,6 @@ function ensureCategoriesFromTools() {
     }
   }
   if (changed) saveCats();
-}
-
-
-/* ===== schema migration =====
-   Old: type ∈ {"url", "iframe", "python"}; python tools used `file` (singular);
-   link tools carried an `asIframe` boolean.
-   New: type ∈ {"link", "file"}; files[] array for file tools; all link
-   tools open in a new tab (no embedded iframe view).
-*/
-
-function migrateToolsSchema() {
-  let changed = false;
-  for (const t of state.localTools) {
-    if (t.type === "url" || t.type === "iframe") {
-      t.type = "link";
-      changed = true;
-    } else if (t.type === "python") {
-      t.type = "file";
-      changed = true;
-    }
-    if ("asIframe" in t) { delete t.asIframe; changed = true; }
-    if (t.type === "file" || t.type === "page") {
-      if (!Array.isArray(t.files)) {
-        t.files = [];
-        delete t.file;
-        changed = true;
-      }
-    }
-    // Reclassify legacy file-type HTML tools as the new "page" type.
-    if (t.type === "file" && Array.isArray(t.files) && t.files.length && isHtmlFile(t.files[0])) {
-      t.type = "page";
-      changed = true;
-    }
-    // Pages keep only the latest file — drop any historical versions.
-    if (t.type === "page" && Array.isArray(t.files) && t.files.length > 1) {
-      t.files = t.files.slice(0, 1);
-      changed = true;
-    }
-  }
-  if (changed) saveTools();
-}
-
-
-/* ===== URL-hash data import ===== */
-
-async function maybeImportFromHash() {
-  const hash = window.location.hash || "";
-  if (!hash.startsWith("#data=")) return;
-  const encoded = hash.slice("#data=".length);
-  if (!encoded) return;
-  try {
-    const json = decodeURIComponent(escape(atob(encoded)));
-    const data = JSON.parse(json);
-    if (!data || data.app !== "dpcHub") return;
-    const counts = [
-      Array.isArray(data.tools) ? `${data.tools.length} 個工具` : null,
-      Array.isArray(data.categories) ? `${data.categories.length} 個分類` : null,
-      Array.isArray(data.creators) ? `${data.creators.length} 位製作人` : null,
-      Array.isArray(data.brands) ? `${data.brands.length} 個品牌` : null,
-    ].filter(Boolean).join("、");
-    const ok = confirm(`從網址讀到一份分享資料(${counts})。要匯入嗎?\n(只會新增缺少的項目,不會刪除現有資料)`);
-    if (ok) {
-      // Additive merge — never replace/remove what's already on the server.
-      // A wholesale replace here would delete every tool missing from the
-      // legacy blob (with no tombstones, and their uploaded files with them).
-      if (Array.isArray(data.tools)) {
-        for (const t of data.tools) {
-          if (t && t.id && !state.localTools.some((x) => x.id === t.id)) {
-            state.localTools.push(t);
-          }
-        }
-      }
-      if (Array.isArray(data.categories)) {
-        for (const c of data.categories) {
-          if (c && c.name && !state.categories.some((x) => x.name === c.name)) {
-            state.categories.push({ ...c, updated: new Date().toISOString() });
-          }
-        }
-      }
-      if (Array.isArray(data.creators)) {
-        for (const n of data.creators) {
-          if (n && !state.creators.includes(n)) state.creators.push(n);
-        }
-      }
-      if (Array.isArray(data.brands)) {
-        for (const n of data.brands) {
-          if (n && !state.brands.includes(n)) state.brands.push(n);
-        }
-      }
-      migrateToolsSchema();
-      saveTools();
-      saveCats();
-      saveCreators();
-      saveBrands();
-    }
-    history.replaceState(null, "", window.location.pathname + window.location.search);
-  } catch (err) {
-    console.warn("Hash import failed:", err);
-    history.replaceState(null, "", window.location.pathname + window.location.search);
-  }
 }
 
 
@@ -282,4 +179,4 @@ function uniqueSlug(name) {
   return `${base}-${n}`;
 }
 
-export { allTools, ensureBrand, ensureBrandsFromTools, ensureCategoriesFromTools, ensureCategory, ensureCreator, ensureCreatorsFromTools, groupedTools, listAllBrands, listAllCreators, maybeImportFromHash, migrateToolsSchema, renderBrandSelect, renderCreatorSelect, sortToolsByOrder, uniqueSlug };
+export { allTools, ensureBrand, ensureBrandsFromTools, ensureCategoriesFromTools, ensureCategory, ensureCreator, ensureCreatorsFromTools, groupedTools, listAllBrands, listAllCreators, renderBrandSelect, renderCreatorSelect, sortToolsByOrder, uniqueSlug };

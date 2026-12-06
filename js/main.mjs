@@ -1,70 +1,33 @@
-// DPC Hub — 進入點:init、快捷鍵、Share Target、legacy 轉址
+// DPC Hub — 進入點:init、快捷鍵、Share Target
 import { maybeShowNewArrivalsNotice, render, renderSections } from "./board.mjs?v=20260804e";
-import { ensureBrandsFromTools, ensureCategoriesFromTools, ensureCreatorsFromTools, groupedTools, maybeImportFromHash, migrateToolsSchema } from "./data.mjs?v=20260804e";
+import { ensureBrandsFromTools, ensureCategoriesFromTools, ensureCreatorsFromTools } from "./data.mjs?v=20260804e";
+import { maybeImportFromHash, migrateToolsSchema, redirectIfLegacyHost } from "./legacy.mjs?v=20260804e";
 import { initFileUpload } from "./files.mjs?v=20260804e";
-import { $, enablePanelDrag, fileUrl, initial, loadJSON, saveJSON } from "./helpers.mjs?v=20260804e";
+import { $, enablePanelDrag, fileUrl, loadJSON } from "./helpers.mjs?v=20260804e";
 import { initHistoryPopover, openHistoryPopover } from "./history.mjs?v=20260804e";
-import { initFilePopover, initTileContextMenu, initTileFileMenu, initTileTooltip } from "./menus.mjs?v=20260804e";
+import { initFilePopover, initTileContextMenu, initTileTooltip } from "./menus.mjs?v=20260804e";
 import { autoFetch, initBrandPicker, initCatPopover, initCategoryPicker, initCreatorPicker, initIconPicker, initMiniPopover, initToolPopover, initTypeSelector, migrateIconsToR2, openCatPopover, openToolPopover, updateIconPreview } from "./popovers.mjs?v=20260804e";
 import { LS_COLLAPSE_KEY, LS_ME_KEY, state } from "./state.mjs?v=20260804e";
-import { _dirty, _lastLoadedAt, _syncTimer, _syncing, bootSyncState, quietRefresh, setupPullToRefresh, syncStateNow } from "./sync.mjs?v=20260804e";
+import { _dirty, _lastLoadedAt, _syncTimer, _syncing, bootSyncState, quietRefresh, setupPullToRefresh } from "./sync.mjs?v=20260804e";
 import { initTipsPopover, openTipsPopover, openTipsWithTag, updateTipsBadge } from "./tips.mjs?v=20260804e";
-
-const CANONICAL_HOST = "dpcwork.ellyfd.workers.dev";
-
 
 document.addEventListener("DOMContentLoaded", init);
 
 
 async function init() {
-  // Anything that isn't the canonical Worker host (or local dev) gets
-  // redirected. If the visitor still has legacy localStorage data from
-  // the old GitHub Pages deployment, we pack it into the URL hash so
-  // the destination site can offer to import it.
-  const host = location.hostname;
-  if (
-    host !== CANONICAL_HOST &&
-    host !== "localhost" &&
-    !host.startsWith("127.")
-  ) {
-    return redirectToCanonical();
-  }
+  if (redirectIfLegacyHost()) return;
 
-  state.seedTools = [];
   state.collapsed = loadJSON(LS_COLLAPSE_KEY, {});
   state.me = (localStorage.getItem(LS_ME_KEY) || "").trim();
 
   await bootSyncState();
 
-  // First-time seed: if the server is empty, pull the static tools.json
-  // (if present) and push it up as the initial state.
-  if (
-    state.localTools.length === 0 &&
-    state.categories.length === 0 &&
-    state.creators.length === 0 &&
-    state.brands.length === 0
-  ) {
-    try {
-      const res = await fetch("tools.json", { cache: "no-cache" });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.tools) && data.tools.length) {
-          state.localTools = data.tools;
-          migrateToolsSchema();
-          ensureCategoriesFromTools();
-          ensureCreatorsFromTools();
-          ensureBrandsFromTools();
-          await syncStateNow();
-        }
-      }
-    } catch {}
-  }
   migrateToolsSchema();
   ensureCategoriesFromTools();
   ensureCreatorsFromTools();
   ensureBrandsFromTools();
 
-  // If the URL has #data=..., offer to import before rendering.
+  // Old GitHub Pages visitors arrive with #data=… — offer to import it.
   await maybeImportFromHash();
 
   render();
@@ -88,7 +51,7 @@ async function init() {
     render();
   });
 
-  // After the board is up, surface a dismissable "本週上新" notice (once per batch).
+  // After the board is up, surface a dismissable "最近上新" notice (once per batch).
   maybeShowNewArrivalsNotice();
 
   // Move any legacy base64 icons out of the state blob into R2 (background).
@@ -133,8 +96,6 @@ async function init() {
   });
   $("#open-add-cat").addEventListener("click", (e) => openCatPopover(null, e.currentTarget));
   $("#empty-cta").addEventListener("click", (e) => openToolPopover(null, e.currentTarget));
-  $("#expand-all")?.addEventListener("click", () => setAllCollapsed(false));
-  $("#collapse-all")?.addEventListener("click", () => setAllCollapsed(true));
 
   initToolPopover();
   initCatPopover();
@@ -145,7 +106,6 @@ async function init() {
   initIconPicker();
   initTypeSelector();
   initFileUpload();
-  initTileFileMenu();
   initTileContextMenu();
   initTileTooltip();
   initFilePopover();
@@ -203,7 +163,7 @@ function maybeHandleShareTarget() {
 
 function initOverlayScrollLock() {
   const overlays = Array.from(
-    document.querySelectorAll(".popover, .mini-popover, .modal")
+    document.querySelectorAll(".popover, .mini-popover")
   );
   if (!overlays.length) return;
   const sync = () => {
@@ -240,63 +200,4 @@ function initShortcuts() {
       openToolPopover(null, document.getElementById("open-add"));
     }
   });
-}
-
-
-function setAllCollapsed(collapsed) {
-  state.collapsed = {};
-  if (collapsed) {
-    for (const g of groupedTools()) state.collapsed[g.name] = true;
-  }
-  saveJSON(LS_COLLAPSE_KEY, state.collapsed);
-  renderSections();
-}
-
-
-/* ===== legacy redirect (old GitHub Pages → Worker) =====
-   The old deployment kept everything in localStorage. We pull whatever
-   we find under the legacy keys, pack it into a URL hash and forward
-   the visitor to the canonical Worker URL — where the existing
-   maybeImportFromHash() flow asks them to confirm the import. */
-
-function redirectToCanonical() {
-  let hash = "";
-  try {
-    const tools = JSON.parse(localStorage.getItem("dpcHub.tools.v1") || "null");
-    const cats = JSON.parse(localStorage.getItem("dpcHub.categories.v1") || "null");
-    const creators = JSON.parse(localStorage.getItem("dpcHub.creators.v1") || "null");
-    const brands = JSON.parse(localStorage.getItem("dpcHub.brands.v1") || "null");
-    const hasAny =
-      (Array.isArray(tools) && tools.length) ||
-      (Array.isArray(cats) && cats.length) ||
-      (Array.isArray(creators) && creators.length) ||
-      (Array.isArray(brands) && brands.length);
-    if (hasAny) {
-      const slimTools = (Array.isArray(tools) ? tools : []).map((t) => {
-        if (t && t.type === "file" && Array.isArray(t.files)) {
-          // Strip file content; URL hashes have practical length limits and
-          // file bytes now belong in R2 anyway.
-          return {
-            ...t,
-            files: t.files.map((f) => ({
-              name: f.name, size: f.size,
-              uploadedAt: f.uploadedAt, uploadedBy: f.uploadedBy,
-            })),
-          };
-        }
-        return t;
-      });
-      const data = {
-        app: "dpcHub",
-        v: 2,
-        tools: slimTools,
-        categories: Array.isArray(cats) ? cats : [],
-        creators: Array.isArray(creators) ? creators : [],
-        brands: Array.isArray(brands) ? brands : [],
-      };
-      const json = JSON.stringify(data);
-      hash = "#data=" + btoa(unescape(encodeURIComponent(json)));
-    }
-  } catch {}
-  location.replace("https://" + CANONICAL_HOST + "/" + hash);
 }

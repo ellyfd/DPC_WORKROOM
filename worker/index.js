@@ -36,9 +36,6 @@ export default {
       if (url.pathname === "/admin/ledger" && (request.method === "GET" || request.method === "POST")) {
         return await adminLedger(request, env, url);
       }
-      if (url.pathname === "/api/stats/monthly" && request.method === "GET") {
-        return await getMonthlyStats(env);
-      }
       if (url.pathname.startsWith("/files/")) {
         const key = decodeURIComponent(url.pathname.slice("/files/".length));
         return await downloadFile(env, key);
@@ -172,20 +169,18 @@ async function getState(env, url) {
       "SELECT json_extract(v, '$.rev') AS rev FROM kv WHERE k = ?"
     ).bind("state").first();
     if (r && r.rev === since) {
-      // Stats live outside the blob and move without bumping rev, so the
-      // unchanged response still carries them.
-      return json({ unchanged: true, rev: since, stats: await readStats(env) });
+      return json({ unchanged: true, rev: since });
     }
   }
 
   const row = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind("state").first();
   const state = normalizeState(row ? JSON.parse(row.v) : null);
-  state.stats = await readStats(env);
   return json(state);
 }
 
 /* Usage counters live in their own table (not the merged blob) so a click
-   never triggers a state write; missing table just means no stats yet. */
+   never triggers a state write; missing table just means no stats yet.
+   Admin-only: shown in /admin/ledger, never sent to the public page. */
 async function readStats(env) {
   const stats = {};
   try {
@@ -469,6 +464,31 @@ async function adminLedger(request, env, url) {
     });
   }
 
+  // 工具總覽: every tool on the board with its lifetime totals, so ones
+  // nobody has opened in 90 days (or ever) stand out for cleanup.
+  const STALE_MS = 90 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const [lifetime, monthly, stateRow] = await Promise.all([
+    readStats(env),
+    readMonthlyStats(env),
+    env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind("state").first().catch(() => null),
+  ]);
+  const boardTools = normalizeState(stateRow ? JSON.parse(stateRow.v) : null).tools || [];
+  const months = [];
+  {
+    const d = new Date(now);
+    for (let i = 5; i >= 0; i--) months.push(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+  }
+  const overview = boardTools.map((t) => {
+    const h = lifetime[t.id] || {};
+    const total = (h.opens || 0) + (h.downloads || 0);
+    const lastAt = h.lastAt || 0;
+    const status = !total ? "從未使用" : now - lastAt > STALE_MS ? "90 天沒人用" : "";
+    const trend = months.map((m) => { const x = (monthly[t.id] || {})[m]; return x ? (x.opens || 0) + (x.downloads || 0) : 0; });
+    return { t, opens: h.opens || 0, downloads: h.downloads || 0, total, lastAt, status, trend };
+  }).sort((a, b) => (a.status ? 0 : 1) - (b.status ? 0 : 1) || a.lastAt - b.lastAt || a.total - b.total);
+  const staleCount = overview.filter((o) => o.status).length;
+
   // Per-creator rollup.
   const byCreator = new Map();
   for (const r of rows) {
@@ -498,6 +518,8 @@ input,select{font:inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius
 button,.btn{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;cursor:pointer}
 .btn.sec{background:#fff;color:#2563eb}
 table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}
+.flag{display:inline-block;padding:1px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px}
+.flag.never{background:#f1f5f9;color:#475569}
 th,td{padding:8px 10px;border-bottom:1px solid #eef2f7;text-align:left;white-space:nowrap}
 th{background:#f8fafc;font-size:12.5px;color:#475569}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -516,6 +538,12 @@ a{color:#2563eb}
 <a class="btn sec" href="${esc(q({ format: "csv-daily" }))}">下載 CSV(每日明細)</a>
 </form>
 <div class="muted">${esc(from)} ~ ${esc(to)} · 共 ${rows.length} 個工具有使用 · 使用人次 ${total.uses} · 開啟 ${total.opens} · 下載 ${total.downloads}</div>
+
+<h2>工具總覽(全部時間)</h2>
+<div class="muted">架上全部 ${overview.length} 個工具 · ${staleCount} 個「90 天沒人用」或「從未使用」(排在最上面,可以考慮下架)· 近 6 月 = ${esc(months[0])} ~ ${esc(months[5])} 每月開啟+下載次數</div>
+<div class="wrap"><table><thead><tr><th>狀態</th><th>工具</th><th>製作人</th><th>類型</th><th class="n">開啟</th><th class="n">下載</th><th>最後使用</th><th>近 6 月</th></tr></thead><tbody>
+${overview.map((o) => `<tr><td>${o.status ? `<span class="flag${o.total ? "" : " never"}">${esc(o.status)}</span>` : ""}</td><td>${esc(o.t.name || o.t.id)}</td><td>${esc(o.t.creator || "(未填)")}</td><td>${esc(typeLabel[o.t.type] || o.t.type || "")}</td><td class="n">${o.opens}</td><td class="n">${o.downloads}</td><td>${o.lastAt ? esc(twDay(o.lastAt)) : "—"}</td><td class="n">${o.trend.join(" · ")}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">架上還沒有工具</td></tr>`}
+</tbody></table></div>
 
 <h2>依製作人</h2>
 <div class="wrap"><table><thead><tr><th>製作人</th><th class="n">有被使用的工具</th><th class="n">使用人次</th><th class="n">開啟</th><th class="n">下載</th></tr></thead><tbody>
@@ -539,10 +567,9 @@ function toCsv(header, rows) {
   return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
 }
 
-/* GET /api/stats/monthly → { toolId: { "YYYY-MM": {opens, downloads} } }.
-   Served separately from /api/state so the ?since= unchanged fast path stays
-   tiny — the stats pane fetches this lazily when opened. */
-async function getMonthlyStats(env) {
+/* Monthly rollup { toolId: { "YYYY-MM": {opens, downloads} } } — feeds the
+   six-month trend column in the admin ledger's 工具總覽. */
+async function readMonthlyStats(env) {
   const out = {};
   try {
     const { results } = await env.DB.prepare(
@@ -554,7 +581,7 @@ async function getMonthlyStats(env) {
       (out[r.tool_id] ||= {})[r.month] = { opens: r.opens || 0, downloads: r.downloads || 0 };
     }
   } catch {}
-  return json({ months: out });
+  return out;
 }
 
 async function putState(request, env) {

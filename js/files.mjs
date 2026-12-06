@@ -1,5 +1,5 @@
 // DPC Hub — 檔案版本管理(上傳、版本列表、下載、頁面工具)
-import { $, escapeAttr, escapeHTML, fileExt, formatBytes, formatDate, toast } from "./helpers.mjs?v=20260804e";
+import { $, escapeAttr, escapeHTML, fileExt, formatBytes, formatDate, toast, uploadFile } from "./helpers.mjs?v=20260804e";
 import { markUpdateSeen } from "./board.mjs?v=20260804e";
 import { getMe } from "./menus.mjs?v=20260804e";
 import { updateIconPreview } from "./popovers.mjs?v=20260804e";
@@ -64,18 +64,7 @@ async function addFileVersion(file) {
   const toolId = $("#add-form").elements.id.value || "new";
   try {
     toast("上傳中…");
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      headers: {
-        "Content-Type": file.type || "application/octet-stream",
-        "X-Tool-Id": toolId,
-        "X-Filename": encodeURIComponent(file.name),
-        "X-Uploaded-By": encodeURIComponent(me || ""),
-      },
-      body: file,
-    });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const meta = await res.json();
+    const meta = await uploadFile(file, { toolId, filename: file.name, by: me });
     const entry = versionEntry(meta, note, isUpdate);
     if (currentType === "page") {
       state.editingFiles = [entry];
@@ -240,11 +229,6 @@ function isPageTool(t) {
   if (t.type === "page") return true;
   // Legacy: file-type tool whose latest is HTML (auto-migrated to "page" on load).
   return t.type === "file" && Array.isArray(t.files) && isHtmlFile(t.files[0]);
-}
-
-
-function isFileLikeTool(t) {
-  return t?.type === "file" || t?.type === "page";
 }
 
 

@@ -2,98 +2,13 @@
 import { canEditTool, copyToolUrl, toolCopyTarget, markUpdateSeen, removeFromFavorites, render } from "./board.mjs?v=20260804e";
 import { allTools, ensureCreator, listAllCreators } from "./data.mjs?v=20260804e";
 import { downloadFile, isHtmlFile, isPageTool, pageUrl, versionEntry } from "./files.mjs?v=20260804e";
-import { centerPanel, escapeHTML, formatBytes, formatDate, toast } from "./helpers.mjs?v=20260804e";
+import { centerPanel, escapeHTML, formatBytes, formatDate, placeMenuAt, toast, uploadFile } from "./helpers.mjs?v=20260804e";
 import { openHistoryPopover } from "./history.mjs?v=20260804e";
 import { openMiniPopover, openToolPopover } from "./popovers.mjs?v=20260804e";
 import { LS_ME_KEY, MAX_FILE_BYTES, MAX_NOTE_CHARS, MAX_VERSIONS, state } from "./state.mjs?v=20260804e";
 import { favoriteTools, isFavRowOff, saveTools, trackHit } from "./sync.mjs?v=20260804e";
 
-/* ===== tile file menu (click a file tile → download or upload new) ===== */
-
-let _fileMenuTargetId = null;
-
-
-function initTileFileMenu() {
-  const menu = document.getElementById("tile-file-menu");
-  const input = document.getElementById("tile-file-upload");
-  if (!menu || !input) return;
-
-  menu.querySelectorAll("[data-action]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const id = _fileMenuTargetId;
-      if (!id) return;
-      const action = btn.dataset.action;
-      if (action === "download") {
-        const tool = allTools().find((t) => t.id === id);
-        const latest = tool?.files?.[0];
-        if (latest?.key) {
-          downloadFile(latest, id);
-          toast(`下載 ${latest.name}`);
-        } else {
-          toast("找不到這版的檔案");
-        }
-        closeTileFileMenu();
-      } else if (action === "upload") {
-        input.click();
-      } else if (action === "page") {
-        const toolId = id;
-        closeTileFileMenu();
-        trackHit(toolId, "open");
-        window.open(pageUrl(toolId), "_blank", "noopener");
-      } else if (action === "history") {
-        const toolId = id;
-        closeTileFileMenu();
-        // Pre-existing dangling name: this used to call the never-defined
-        // openHistoryPopover(toolId) and threw. The version-history panel
-        // is openFilePopover.
-        openFilePopover(toolId);
-      }
-    });
-  });
-
-  input.addEventListener("change", async (e) => {
-    const f = e.target.files?.[0];
-    const id = _fileMenuTargetId;
-    e.target.value = "";
-    closeTileFileMenu();
-    if (!f || !id) return;
-    await addVersionToTool(id, f);
-  });
-
-  document.addEventListener("click", (e) => {
-    if (menu.hidden) return;
-    if (e.target.closest("#tile-file-menu")) return;
-    if (e.target.closest("[data-open]")) return;
-    closeTileFileMenu();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) closeTileFileMenu();
-  });
-  window.addEventListener("scroll", closeTileFileMenu, true);
-  window.addEventListener("resize", closeTileFileMenu);
-}
-
-
-function openTileFileMenu(toolId, anchor) {
-  const menu = document.getElementById("tile-file-menu");
-  if (!menu || !anchor) return;
-  const tool = allTools().find((t) => t.id === toolId);
-  const latest = tool?.files?.[0];
-  const isPage = isPageTool(tool);
-  const dlLabel = document.getElementById("tile-file-menu-download");
-  if (dlLabel) {
-    if (!latest) dlLabel.textContent = "下載最新版";
-    else if (isPage) dlLabel.textContent = `下載原始檔 (${latest.name})`;
-    else dlLabel.textContent = `下載 ${latest.name}`;
-  }
-  const pageItem = document.getElementById("tile-file-menu-page");
-  if (pageItem) pageItem.hidden = !isPage;
-  _fileMenuTargetId = toolId;
-  menu.hidden = false;
-  positionFloatingMenu(menu, anchor);
-}
-
+/* ===== direct file picker (tile with no file yet → upload the first one) ===== */
 
 function openTileFileMenuUploadOnly(toolId, anchor) {
   const input = document.getElementById("tile-file-upload");
@@ -227,7 +142,7 @@ function openTileContextMenu(toolId, x, y) {
 
   _ctxMenuTargetId = toolId;
   menu.hidden = false;
-  positionFloatingMenuAt(menu, x, y);
+  placeMenuAt(menu, x, y);
 }
 
 
@@ -235,20 +150,6 @@ function closeTileContextMenu() {
   const menu = document.getElementById("tile-context-menu");
   if (menu) menu.hidden = true;
   _ctxMenuTargetId = null;
-}
-
-
-function positionFloatingMenuAt(menu, x, y) {
-  const mw = menu.offsetWidth || 200;
-  const mh = menu.offsetHeight || 120;
-  let left = x;
-  let top = y;
-  if (left + mw > window.innerWidth - 8) left = window.innerWidth - mw - 8;
-  if (left < 8) left = 8;
-  if (top + mh > window.innerHeight - 8) top = window.innerHeight - mh - 8;
-  if (top < 8) top = 8;
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
 }
 
 
@@ -308,13 +209,6 @@ function initTileTooltip() {
 
   window.addEventListener("scroll", hide, true);
   window.addEventListener("resize", hide);
-}
-
-
-function closeTileFileMenu() {
-  const menu = document.getElementById("tile-file-menu");
-  if (menu) menu.hidden = true;
-  _fileMenuTargetId = null;
 }
 
 
@@ -630,13 +524,8 @@ function setMovedTo(toolId, value) {
     toast(`已鎖定 — 只有「${existing.lockedBy}」能修改`);
     return;
   }
-  let tool = state.localTools.find((t) => t.id === toolId);
-  if (!tool) {
-    const seed = state.seedTools.find((t) => t.id === toolId);
-    if (!seed) return;
-    tool = { ...seed };
-    state.localTools.push(tool);
-  }
+  const tool = state.localTools.find((t) => t.id === toolId);
+  if (!tool) return;
   if ((tool.movedTo || "") === url) return;
   tool.movedTo = url;
   tool.updated = new Date().toISOString();
@@ -654,13 +543,8 @@ function deleteVersion(toolId, key, label) {
     return;
   }
   if (!confirm(`刪掉 ${label}?(無法復原)`)) return;
-  let tool = state.localTools.find((t) => t.id === toolId);
-  if (!tool) {
-    const seed = state.seedTools.find((t) => t.id === toolId);
-    if (!seed) return;
-    tool = { ...seed };
-    state.localTools.push(tool);
-  }
+  const tool = state.localTools.find((t) => t.id === toolId);
+  if (!tool) return;
   const idx = (tool.files || []).findIndex((f) => f.key === key);
   if (idx <= 0) return;  // never the current version
   tool.files = tool.files.filter((_, i) => i !== idx);
@@ -677,21 +561,6 @@ function closeFilePopover() {
   if (pop) pop.hidden = true;
   _filePanelToolId = null;
   if (!_filePanelBusy) _filePanelPending = null;
-}
-
-
-function positionFloatingMenu(menu, anchor) {
-  const r = anchor.getBoundingClientRect();
-  const mw = menu.offsetWidth || 200;
-  const mh = menu.offsetHeight || 120;
-  let left = r.left;
-  if (left + mw > window.innerWidth - 8) left = window.innerWidth - mw - 8;
-  if (left < 8) left = 8;
-  let top = r.bottom + 6;
-  if (top + mh > window.innerHeight - 8) top = r.top - mh - 6;
-  if (top < 8) top = 8;
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
 }
 
 
@@ -712,26 +581,8 @@ async function addVersionToTool(toolId, file, note = "") {
   const me = await getMe();
   try {
     toast("上傳中…");
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      headers: {
-        "Content-Type": file.type || "application/octet-stream",
-        "X-Tool-Id": toolId,
-        "X-Filename": encodeURIComponent(file.name),
-        "X-Uploaded-By": encodeURIComponent(me || ""),
-      },
-      body: file,
-    });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const meta = await res.json();
-    let tool = state.localTools.find((t) => t.id === toolId);
-    if (!tool) {
-      const seed = state.seedTools.find((t) => t.id === toolId);
-      if (seed) {
-        tool = { ...seed };
-        state.localTools.push(tool);
-      }
-    }
+    const meta = await uploadFile(file, { toolId, filename: file.name, by: me });
+    const tool = state.localTools.find((t) => t.id === toolId);
     if (!tool) { toast("找不到這個工具"); return false; }
     if (!Array.isArray(tool.files)) tool.files = [];
     const entry = versionEntry(meta, note, isUpdate);
@@ -804,4 +655,4 @@ function pickCreatorAsMe() {
   });
 }
 
-export { getMe, initFilePopover, openFilePopover, initTileContextMenu, initTileFileMenu, initTileTooltip, openTileContextMenu, openTileFileMenuUploadOnly };
+export { getMe, initFilePopover, openFilePopover, initTileContextMenu, initTileTooltip, openTileContextMenu, openTileFileMenuUploadOnly };

@@ -113,18 +113,7 @@
     </div>
   </div>
 
-  <!-- Hidden IDs the JS still references (no UI) -->
-  <div hidden>
-    <span id="stat-total">0</span>
-    <span id="stat-creators">0</span>
-    <span id="stat-categories">0</span>
-    <span id="head-context"></span>
-    <button id="expand-all"></button>
-    <button id="collapse-all"></button>
-    <nav id="filters"></nav>
-  </div>
-
-  <!-- 本週上新 notice — dismissable popover shown on load (text only) -->
+  <!-- 最近上新 notice — dismissable popover shown on load (text only) -->
   <div class="popover" id="new-popover" hidden>
     <div class="popover-backdrop" data-close></div>
     <div class="new-popover-panel" role="dialog" aria-modal="true" aria-labelledby="new-popover-title">
@@ -134,7 +123,7 @@
             <span class="new-head-spark" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9L12 2z"/><path d="M19 14l.9 2.4L22 17l-2.1.8L19 20l-.8-2.2L16 17l2.2-.6L19 14z"/></svg>
             </span>
-            <span id="new-popover-heading">本週上新</span>
+            <span id="new-popover-heading">最近上新</span>
             <span class="new-popover-count" id="new-popover-count">0</span>
           </div>
           <div class="new-head-sub" id="new-popover-sub">最近 3 天新增的工具 · 點一下即可開啟</div>
@@ -173,16 +162,11 @@
 
       <div class="history-tabs" role="tablist">
         <button type="button" class="history-tab" data-htab="recycle" role="tab">🗑️ 回收桶<span class="htab-count" id="htab-recycle-count" hidden>0</span></button>
-        <button type="button" class="history-tab" data-htab="stats" role="tab">📊 使用統計</button>
         <button type="button" class="history-tab" data-htab="activity" role="tab">🕒 最近異動</button>
       </div>
       <div class="history-body">
         <div class="history-pane" data-hpane="recycle">
           <div id="recycle-list" class="history-list"></div>
-        </div>
-        <div class="history-pane" data-hpane="stats" hidden>
-          <div class="history-hint">📈 統計為全團隊合計,累積 2–3 週後的數據較具淘汰參考價值</div>
-          <div id="stats-list" class="history-list"></div>
         </div>
         <div class="history-pane" data-hpane="activity" hidden>
           <div id="activity-list" class="history-list"></div>
@@ -333,6 +317,20 @@
           </label>
         </div>
 
+        <div class="field-group">
+          <span class="field-label">圖示(選填)</span>
+          <div class="icon-picker" id="icon-picker">
+            <div class="icon-preview" id="icon-preview"><span class="icon-preview-letter" id="icon-preview-letter">?</span></div>
+            <div class="icon-actions">
+              <button type="button" class="btn-mini" data-icon-action="upload">上傳圖片</button>
+              <button type="button" class="btn-mini" data-icon-action="url">貼圖片網址</button>
+              <button type="button" class="btn-mini" data-icon-action="clear">移除</button>
+              <span class="icon-hint">沒放圖時,卡片顯示名稱縮寫</span>
+            </div>
+            <input type="file" id="icon-picker-file" accept="image/*" hidden />
+          </div>
+        </div>
+
         <label>
           <span>描述</span>
           <textarea name="description" rows="2" placeholder="一句話介紹這個工具"></textarea>
@@ -416,27 +414,8 @@
     </div>
   </div>
 
-  <!-- Floating menu (file tile click → primary action by tool type) -->
-  <div class="floating-menu" id="tile-file-menu" hidden>
-    <button type="button" class="floating-menu-item primary" data-action="page" id="tile-file-menu-page" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
-      <span>開啟頁面</span>
-    </button>
-    <button type="button" class="floating-menu-item" data-action="download" id="tile-file-menu-download-btn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-      <span id="tile-file-menu-download">下載最新版</span>
-    </button>
-    <button type="button" class="floating-menu-item" data-action="upload">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-      <span>上傳新版本</span>
-    </button>
-    <div class="floating-menu-sep"></div>
-    <button type="button" class="floating-menu-item" data-action="history">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-      <span>查看版本歷史</span>
-    </button>
-    <input type="file" id="tile-file-upload" hidden />
-  </div>
+  <!-- File picker for a file/page tile that has nothing uploaded yet -->
+  <input type="file" id="tile-file-upload" hidden />
 
   <!-- Floating menu (right-click on a tool tile) -->
   <div class="floating-menu" id="tile-context-menu" hidden>
