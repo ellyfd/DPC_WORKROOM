@@ -66,12 +66,6 @@ function initTileContextMenu() {
         trackHit(id, "open");
         markUpdateSeen(id);
         window.open(pageUrl(id), "_blank", "noopener");
-      } else if (action === "move") {
-        if (!canEditTool(tool)) {
-          toast(`已鎖定 — 只有「${tool.lockedBy}」能修改`);
-          return;
-        }
-        askMovedTo(tool);
       } else if (action === "versions") {
         // 版本 panel: current version, upload (+ 更新內容), older versions.
         openFilePopover(id);
@@ -134,10 +128,6 @@ function openTileContextMenu(toolId, x, y) {
   if (unfavItem) unfavItem.hidden = isFavRowOff() || !favoriteTools().some((t) => t.id === toolId);
   const openItem = document.getElementById("tile-context-open");
   if (openItem) openItem.hidden = !(tType === "page" && hasFile);
-  const moveItem = document.getElementById("tile-context-move");
-  if (moveItem) moveItem.hidden = false; // every type can move
-  const moveLabel = document.getElementById("tile-context-move-label");
-  if (moveLabel) moveLabel.textContent = tool.movedTo ? "修改搬家網址" : "搬家到新網址";
 
   _ctxMenuTargetId = toolId;
   menu.hidden = false;
@@ -346,8 +336,7 @@ function currentVersionHTML(tool, files, isPage) {
   const note = (f.note || "").trim();
   const actions = isPage
     ? `<button type="button" class="btn btn-primary" data-cur="open">開啟頁面</button>
-       <button type="button" class="btn btn-secondary" data-cur="download">${DL_SVG}<span>下載原始檔</span></button>
-       ${canEditTool(tool) ? `<button type="button" class="btn btn-secondary" data-cur="move" title="頁面搬到別的網站時,讓舊連結自動轉過去">${tool.movedTo ? "修改搬家網址" : "搬家到新網址"}</button>` : ""}`
+       <button type="button" class="btn btn-secondary" data-cur="download">${DL_SVG}<span>下載原始檔</span></button>`
     : `<button type="button" class="btn btn-primary" data-cur="download">${DL_SVG}<span>下載最新版</span></button>`;
   return `
     <div class="file-panel-current">
@@ -358,7 +347,7 @@ function currentVersionHTML(tool, files, isPage) {
         ? `<div class="fpc-note"><span class="file-panel-row-note-label">更新內容</span>${escapeHTML(note)}</div>`
         : ""}
       ${isPage && tool.movedTo
-        ? `<div class="fpc-moved">已搬家 → <span>${escapeHTML(tool.movedTo)}</span><br><small>舊連結會自動轉到新網址;要取消,按「修改搬家網址」清空後確定。</small></div>`
+        ? `<div class="fpc-moved">已搬家 → <span>${escapeHTML(tool.movedTo)}</span><br><small>舊連結會自動轉到新網址;要修改或取消,到「編輯」清空「已搬家到新網址」。</small></div>`
         : ""}
       <div class="fpc-actions">${actions}</div>
     </div>`;
@@ -387,10 +376,6 @@ function openFilePopover(toolId) {
   cur.innerHTML = currentVersionHTML(tool, files, isPage);
   cur.querySelectorAll("[data-cur]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (btn.dataset.cur === "move") {
-        askMovedTo(tool);
-        return;
-      }
       if (btn.dataset.cur === "open") {
         trackHit(tool.id, "open");
         window.open(tool.movedTo || pageUrl(tool.id), "_blank", "noopener");
@@ -490,56 +475,6 @@ function openFilePopover(toolId) {
   // user dragged it to when we're only refreshing it after an upload.
   if (wasHidden) centerPanel(pop.querySelector(".popover-panel"));
   markUpdateSeen(toolId);
-}
-
-
-// 已搬家 prompt — shared by the right-click menu and the 版本 panel.
-// Works for every type: the card opens the new address, "複製連結" copies
-// it, and the tool's /p/<id> link forwards there (for pages that's the
-// link people already shared).
-
-function askMovedTo(tool) {
-  const oldUrl = new URL(pageUrl(tool.id), window.location.href).href;
-  const what = tool.type === "page"
-    ? `之後任何人打開舊連結 ${oldUrl} 都會自動轉到新網址,點卡片也一樣。`
-    : tool.type === "file"
-      ? "之後點卡片會直接開新網址(不再下載檔案),複製連結也會給新網址。"
-      : "之後點卡片會直接開新網址,複製連結也會給新網址;原本的連結保留著,取消搬家就恢復。";
-  openMiniPopover({
-    title: "搬家到新網址",
-    placeholder: "https://…",
-    defaultValue: tool.movedTo || "",
-    hint: `${what}清空後按確定 = 取消搬家。`,
-    onConfirm: (v) => setMovedTo(tool.id, v),
-  });
-}
-
-// 已搬家: send the tool (card, 複製連結, /p/ link) to a new address ("" clears it).
-
-function setMovedTo(toolId, value) {
-  const url = String(value || "").trim();
-  if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
-    toast("新網址要以 https:// 開頭");
-    return;
-  }
-  if (url && url.includes(`/p/${encodeURIComponent(toolId)}`)) {
-    toast("新網址不能指回這個頁面自己");
-    return;
-  }
-  const existing = allTools().find((t) => t.id === toolId);
-  if (!canEditTool(existing)) {
-    toast(`已鎖定 — 只有「${existing.lockedBy}」能修改`);
-    return;
-  }
-  const tool = state.localTools.find((t) => t.id === toolId);
-  if (!tool) return;
-  if ((tool.movedTo || "") === url) return;
-  tool.movedTo = url;
-  tool.updated = new Date().toISOString();
-  saveTools();
-  render();
-  toast(url ? "已設定搬家,舊連結會自動轉到新網址" : "已取消搬家");
-  if (_filePanelToolId === toolId) openFilePopover(toolId);
 }
 
 

@@ -337,7 +337,8 @@
         </label>
         <label>
           <span>已搬家到新網址(選填)</span>
-          <input name="movedTo" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://… 填了之後,點這張卡片和舊連結都會直接開新網址" />
+          <input name="movedTo" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" />
+          <small class="form-hint">工具搬到別的網址時填這裡:點卡片、複製連結、舊的分享連結都會改開新網址。清空 = 取消搬家。</small>
         </label>
         <label class="checkbox-row">
           <input type="checkbox" name="lock" id="tool-lock" />
@@ -442,10 +443,6 @@
     <button type="button" class="floating-menu-item" data-action="versions" hidden id="tile-context-versions">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
       <span id="tile-context-versions-label">版本</span>
-    </button>
-    <button type="button" class="floating-menu-item" data-action="move" hidden id="tile-context-move">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
-      <span id="tile-context-move-label">搬家到新網址</span>
     </button>
   </div>
 
