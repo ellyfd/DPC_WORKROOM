@@ -1,7 +1,7 @@
 // DPC Hub — 啟動台板面:render、卡片、拖曳、篩選、最近上新
 import { allTools, ensureCategory, groupedTools, listAllBrands, sortToolsByOrder } from "./data.mjs?v=20260804e";
 import { downloadFile, isPageTool, pageUrl } from "./files.mjs?v=20260804e";
-import { $, $$, copyFolderPath, copyText, cssEscape, escapeAttr, linkFolder, textLink, escapeHTML, formatDate, initial, loadJSON, placeMenuBelow, queryTokens, saveJSON, tileAbbr, toast, toastUndo, uniq } from "./helpers.mjs?v=20260804e";
+import { $, $$, copyFolderPath, copyText, cssEscape, escapeAttr, linkFolder, textLink, escapeHTML, formatDate, initial, loadJSON, placeMenuBelow, queryTokens, saveJSON, tileAbbr, toast, toastUndo } from "./helpers.mjs?v=20260804e";
 import { openFilePopover, openTileContextMenu, openTileFileMenuUploadOnly } from "./menus.mjs?v=20260804e";
 import { deleteCategory, openCatPopover, openToolPopover } from "./popovers.mjs?v=20260804e";
 import { LS_COLLAPSE_KEY, LS_NEW_SEEN_KEY, LS_UPDATE_SEEN_KEY, NUM_COLORS, state } from "./state.mjs?v=20260804e";
@@ -478,7 +478,7 @@ function cardHTML(t, cv, seenMap = loadJSON(LS_UPDATE_SEEN_KEY, {})) {
   // Hover tooltip: lead with this update's 更新內容, then the description.
   // Tooltip always leads with the full name (titles clamp at two lines).
   let extra = updated ? updateTooltip(t, latest) : (t.description || "");
-  if (t.type === "page" && t.movedTo) extra = `已搬家 → ${t.movedTo}` + (extra ? `\n${extra}` : "");
+  if (t.movedTo) extra = `已搬家 → ${t.movedTo}` + (extra ? `\n${extra}` : "");
   const tip = extra ? `${t.name}\n${extra}` : t.name;
   const noteAttr = tip ? ` data-note="${escapeAttr(tip)}"` : "";
 
@@ -1055,8 +1055,8 @@ function nameHue(name) {
 
 
 function openTool(t, anchor) {
-  // 已搬家 page: go straight to the new address.
-  if (t.type === "page" && t.movedTo) {
+  // 已搬家 (any type): go straight to the new address.
+  if (t.movedTo) {
     trackHit(t.id, "open");
     markUpdateSeen(t.id);
     window.open(t.movedTo, "_blank", "noopener");
@@ -1108,6 +1108,7 @@ function openTool(t, anchor) {
 
 function toolCopyTarget(t) {
   if (!t) return null;
+  if (t.movedTo) return { kind: "url", value: t.movedTo };
   if ((t.type || "link") === "link" && t.url && t.url !== "#") {
     const folder = linkFolder(t.url);
     return folder ? { kind: "folder", value: folder } : { kind: "url", value: t.url };
@@ -1125,7 +1126,7 @@ function copyToolUrl(t) {
     return;
   }
   let url = "";
-  if (t.type === "page") url = t.movedTo || new URL(pageUrl(t.id), window.location.href).href;
+  if (t.type === "page") url = new URL(pageUrl(t.id), window.location.href).href;
   if (!url) { toast("沒有可複製的網址"); return; }
   copyText(url).then((ok) => toast(ok ? "已複製連結" : "複製失敗"));
 }

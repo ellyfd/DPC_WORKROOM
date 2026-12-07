@@ -776,8 +776,8 @@ function saveTool() {
       return;
     }
   }
-  // 已搬家: a page tool can forward its old /p/ link to a new address.
-  if (d.type === "page" && d.movedTo) {
+  // 已搬家: any tool can point its card and /p/ link to a new address.
+  if (d.movedTo) {
     if (!/^https?:\/\/[^\s]+$/i.test(d.movedTo)) {
       toast("新網址要以 https:// 開頭");
       return;
@@ -831,7 +831,7 @@ function saveTool() {
       ? (isNew ? state.editingFiles : (allTools().find((t) => t.id === id)?.files || [])).map(copyFileEntry)
       : [],
     lockedBy: d.lock ? d.creator : "",
-    movedTo: d.type === "page" ? d.movedTo : "",
+    movedTo: d.movedTo,
     // Stamp creation time once. New tools get "now"; tools saved before this
     // field existed keep their original `updated` time so editing an old tool
     // doesn't make it masquerade as a fresh arrival.

@@ -2,7 +2,7 @@
 import { escapeAttr, escapeHTML, slugify, uniq } from "./helpers.mjs?v=20260804e";
 import { syncCustomSelectLabel } from "./popovers.mjs?v=20260804e";
 import { NUM_COLORS, clearTombstone, state } from "./state.mjs?v=20260804e";
-import { saveBrands, saveCats, saveCreators, saveTools } from "./sync.mjs?v=20260804e";
+import { saveBrands, saveCats, saveCreators } from "./sync.mjs?v=20260804e";
 
 /* ===== data helpers ===== */
 
