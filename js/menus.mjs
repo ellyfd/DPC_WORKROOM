@@ -1,9 +1,8 @@
 // DPC Hub — 卡片選單:右鍵/長按選單、檔案面板、tooltip、使用者身分
 import { canEditTool, copyToolUrl, toolCopyTarget, markUpdateSeen, removeFromFavorites, render } from "./board.mjs?v=20260804e";
 import { allTools, ensureCreator, listAllCreators } from "./data.mjs?v=20260804e";
-import { downloadFile, isHtmlFile, isPageTool, pageUrl, versionEntry } from "./files.mjs?v=20260804e";
+import { downloadFile, isHtmlFile, pageUrl, versionEntry } from "./files.mjs?v=20260804e";
 import { centerPanel, escapeHTML, formatBytes, formatDate, placeMenuAt, toast, uploadFile } from "./helpers.mjs?v=20260804e";
-import { openHistoryPopover } from "./history.mjs?v=20260804e";
 import { openMiniPopover, openToolPopover } from "./popovers.mjs?v=20260804e";
 import { LS_ME_KEY, MAX_FILE_BYTES, MAX_NOTE_CHARS, MAX_VERSIONS, state } from "./state.mjs?v=20260804e";
 import { favoriteTools, isFavRowOff, saveTools, trackHit } from "./sync.mjs?v=20260804e";
@@ -136,7 +135,7 @@ function openTileContextMenu(toolId, x, y) {
   const openItem = document.getElementById("tile-context-open");
   if (openItem) openItem.hidden = !(tType === "page" && hasFile);
   const moveItem = document.getElementById("tile-context-move");
-  if (moveItem) moveItem.hidden = tType !== "page";
+  if (moveItem) moveItem.hidden = false; // every type can move
   const moveLabel = document.getElementById("tile-context-move-label");
   if (moveLabel) moveLabel.textContent = tool.movedTo ? "修改搬家網址" : "搬家到新網址";
 
@@ -495,19 +494,27 @@ function openFilePopover(toolId) {
 
 
 // 已搬家 prompt — shared by the right-click menu and the 版本 panel.
+// Works for every type: the card opens the new address, "複製連結" copies
+// it, and the tool's /p/<id> link forwards there (for pages that's the
+// link people already shared).
 
 function askMovedTo(tool) {
   const oldUrl = new URL(pageUrl(tool.id), window.location.href).href;
+  const what = tool.type === "page"
+    ? `之後任何人打開舊連結 ${oldUrl} 都會自動轉到新網址,點卡片也一樣。`
+    : tool.type === "file"
+      ? "之後點卡片會直接開新網址(不再下載檔案),複製連結也會給新網址。"
+      : "之後點卡片會直接開新網址,複製連結也會給新網址;原本的連結保留著,取消搬家就恢復。";
   openMiniPopover({
     title: "搬家到新網址",
     placeholder: "https://…",
     defaultValue: tool.movedTo || "",
-    hint: `之後任何人打開 ${oldUrl} 都會自動轉到這個新網址,點卡片也一樣。清空後按確定 = 取消搬家。`,
+    hint: `${what}清空後按確定 = 取消搬家。`,
     onConfirm: (v) => setMovedTo(tool.id, v),
   });
 }
 
-// 已搬家: forward the page's old /p/ link to a new address ("" clears it).
+// 已搬家: send the tool (card, 複製連結, /p/ link) to a new address ("" clears it).
 
 function setMovedTo(toolId, value) {
   const url = String(value || "").trim();
